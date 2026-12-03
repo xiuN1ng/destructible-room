@@ -1,0 +1,6 @@
+node_modules
+dist
+.venv-bpy
+.tmp
+*.log
+bake/_denoise_tmp.exr
