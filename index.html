@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可破坏的房间</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  #view { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #hud { position: fixed; left: 12px; top: 10px; padding: 6px 10px; border-radius: 6px; background: rgba(12, 14, 18, 0.55); color: #e8e6e1; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #hint { position: fixed; left: 12px; bottom: 10px; padding: 6px 10px; border-radius: 6px; background: rgba(12, 14, 18, 0.45); color: #d8d5ce; font-size: 12px; pointer-events: none; }
+  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0b0c0e; color: #e8e6e1; font-size: 15px; letter-spacing: 0.04em; }
+  #loading.done { display: none; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud"></div>
+<div id="hint">按住物体拖动，松手甩出去 · 拖空白处旋转视角 · 滚轮缩放</div>
+<div id="loading"><span id="status">加载中…</span></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
