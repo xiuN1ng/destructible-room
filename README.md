@@ -20,7 +20,7 @@ npm run build && npm run preview     # 生产构建，http://127.0.0.1:4173
 
 需要支持 WebGPU 的浏览器（新版 Chrome / Edge / Safari）。没有 WebGPU 时 three.js 会自动回退到 WebGL2。
 
-光照贴图在仓库里是 base64 文本（`bake/lightmap.bin.gz.b64`），`npm run dev` 和 `npm run build` 会先把它还原成 `public/lightmap.bin.gz`。
+光照贴图在仓库里是 base64 文本分片（`bake/lightmap.bin.gz.b64.part00` 起），`npm run dev` 和 `npm run build` 会先把它们拼起来还原成 `public/lightmap.bin.gz`。
 
 操作：按住物体拖动，松手甩出去；拖空白处旋转视角；滚轮缩放。
 
@@ -100,6 +100,7 @@ python3 -m venv .venv-bpy
 .venv-bpy/bin/pip install --index-url https://pypi.tuna.tsinghua.edu.cn/simple bpy==4.5.17   # 需要 Python 3.11
 npx tsx tools/export-room.ts 1024 bake
 .venv-bpy/bin/python tools/bake/bake.py -- bake/room.json bake/sky.hdr public/lightmap.bin.gz 128 bake/preview.png
+node tools/encode-assets.mjs   # 把新贴图重新编码成入库用的文本分片
 ```
 
 烘焙在 2 核沙箱上约 25 分钟。改房间尺寸、窗洞或太阳方向后需要重新烘焙。
@@ -108,7 +109,7 @@ npx tsx tools/export-room.ts 1024 bake
 
 上传工具只接受文本，所以二进制文件没有直接入库：
 
-- **光照贴图**：仓库里是 base64 文本 `bake/lightmap.bin.gz.b64`，构建前由 `tools/decode-assets.mjs` 还原成 `public/lightmap.bin.gz`（`.gitignore` 忽略了还原出来的文件）。重新烘焙后原文件比文本新，脚本不会用旧文本覆盖它。
+- **光照贴图**：仓库里是 base64 文本分片 `bake/lightmap.bin.gz.b64.part00` 起（每片约 350 KB，因为上传工具只接受文本、单次请求还有大小上限），构建前由 `tools/decode-assets.mjs` 拼起来还原成 `public/lightmap.bin.gz`（`.gitignore` 忽略了还原出来的文件）。重新烘焙后原文件比文本分片新，脚本不会用旧文本覆盖它；要把新贴图入库，运行 `node tools/encode-assets.mjs` 重新分片。
 - **`bake/sky.hdr`**：由 `npx tsx tools/export-room.ts 1024 bake` 生成。
 - **`bake/preview.png`**：烘焙脚本的预览输出。
 - **`shots/*.png`**：验收与材质截图。

@@ -5,6 +5,6 @@ dist
 *.log
 bake/_denoise_tmp.exr
 
-# 烘焙好的光照贴图是二进制，仓库里存的是它的 base64 文本（bake/lightmap.bin.gz.b64），
+# 烘焙好的光照贴图是二进制，仓库里存的是它的 base64 文本分片（bake/lightmap.bin.gz.b64.part*），
 # 构建前由 tools/decode-assets.mjs 还原。
 public/lightmap.bin.gz
