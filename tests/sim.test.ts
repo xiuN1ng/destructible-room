@@ -190,4 +190,84 @@ describe('破坏模拟', () => {
     console.log(`全碎: ${sim.bodies.size} 个刚体, ${sim.units.size} 个单元, 预碎 ${sim.stats.fractures} 次, 运行时切割 ${sim.stats.slices} 次, 关节断 ${sim.stats.joints} 个, 最低碎片顶点 y=${(low * 1000).toFixed(2)} mm, 静止后 ${(sleepAt - restAt).toFixed(2)}s 全部休眠`);
     sim.dispose();
   }, 300000);
+
+  it('道具挥击：铁锤砸中花瓶，在挥击点碎裂、发出 hit 与 fracture 事件、体积守恒', async () => {
+    const { sim } = await makeSim();
+    await run(sim, 1.5);
+    expect(sim.world.numActiveBodies()).toBe(0); // 受击前是睡眠状态
+    const vase = [...sim.bodies.values()].find((b) => b.object.def.id === 'vase')!;
+    const origin: Vec3 = [vase.pos[0], vase.pos[1] + 0.25, vase.pos[2] + 2.0];
+    const dir = norm(sub([vase.pos[0], vase.pos[1], vase.pos[2]], origin));
+    const hit = sim.pick(origin, dir, 10)!;
+    expect(hit.body.object.def.id).toBe('vase');
+    sim.events = [];
+    const v0 = volumeOf(sim, 'vase');
+    const r = sim.strike(hit.body, hit.point, dir, 26);
+    expect(r.fractured).toBeGreaterThanOrEqual(1);
+    const hitEv = sim.events.find((e) => e.type === 'hit');
+    const fracEv = sim.events.find((e) => e.type === 'fracture');
+    expect(hitEv).toBeDefined();
+    expect(fracEv).toBeDefined();
+    expect(hitEv!.position).toEqual(hit.point);
+    // 断面切在挥击点：fracture 事件的位置就是挥击点
+    expect(fracEv!.position[0]).toBeCloseTo(hit.point[0], 5);
+    expect(fracEv!.position[1]).toBeCloseTo(hit.point[1], 5);
+    const intact = [...sim.units.values()].filter((u) => u.object.def.id === 'vase' && u.data.depth === 0);
+    expect(intact.length).toBe(0);
+    await run(sim, 1.5);
+    expect(sim.stats.pending).toBe(0);
+    expect(Math.abs(volumeOf(sim, 'vase') / v0 - 1)).toBeLessThan(0.02);
+    // 碎片带着受击方向的速度飞出去
+    const moved = [...sim.units.values()].filter((u) => u.object.def.id === 'vase' && u.body).reduce((m, u) => Math.max(m, Math.hypot(...u.body!.pos.map((x, i) => x - vase.pos[i]))), 0);
+    expect(moved).toBeGreaterThan(0.05);
+    console.log(`挥击: 碎裂 ${r.fractured} 件, 切割排队 ${r.slicing}, 碎片最远飞 ${(moved * 100).toFixed(1)} cm`);
+    sim.dispose();
+  });
+
+  it('挥击不破：冲量不够只推一下，不产生碎裂事件；撞击事件仍会发出', async () => {
+    const { sim } = await makeSim();
+    await run(sim, 1.5);
+    const table = [...sim.bodies.values()].find((b) => b.object.def.id === 'table')!;
+    const origin: Vec3 = [table.pos[0], 0.74, table.pos[2] + 1.5];
+    const dir: Vec3 = [0, -1, 0];
+    const hit = sim.pick([table.pos[0], 0.74, table.pos[2] + 0.3], dir, 1)!;
+    expect(hit.body.object.def.id).toBe('table');
+    sim.events = [];
+    const r = sim.strike(hit.body, hit.point, dir, 2); // 远小于桌面的 22
+    expect(r.fractured).toBe(0);
+    expect(sim.events.filter((e) => e.type === 'fracture')).toHaveLength(0);
+    expect(sim.events.some((e) => e.type === 'hit')).toBe(true);
+    await run(sim, 1);
+    expect([...sim.units.values()].every((u) => u.object.def.id !== 'table' || u.data.depth === 0)).toBe(true);
+    void origin;
+    sim.dispose();
+  });
+
+  it('clearObjects 后重新摆放：恢复初始单元数，能再次静止休眠', async () => {
+    const { sim } = await makeSim();
+    await run(sim, 1);
+    const units0 = sim.units.size;
+    const bodies0 = sim.bodies.size;
+    throwObject(sim, 'vase', [-3, 2, -2], [4, 2, 1]);
+    throwObject(sim, 'glass', [2, 3, -3], [0, 5, 2]);
+    await run(sim, 1.5);
+    expect(sim.units.size).toBeGreaterThan(units0);
+    const prepared = sim.objects.map((o) => o.prepared);
+    sim.clearObjects();
+    expect(sim.units.size).toBe(0);
+    expect(sim.bodies.size).toBe(0);
+    expect(sim.objects.length).toBe(0);
+    for (let i = 0; i < SAMPLE_PLACEMENTS.length; i++) sim.addObject(prepared[i], SAMPLE_PLACEMENTS[i]);
+    expect(sim.units.size).toBe(units0);
+    expect(sim.bodies.size).toBe(bodies0);
+    await run(sim, 3);
+    expect(sim.world.numActiveBodies()).toBe(0);
+    // 复位后挥击依然生效（形状与刚体都是新建的）
+    const vase = [...sim.bodies.values()].find((b) => b.object.def.id === 'vase')!;
+    const hit = sim.pick([vase.pos[0], vase.pos[1] + 0.2, vase.pos[2] + 2], [0, -0.05, -1] as Vec3, 10) ?? sim.pick([vase.pos[0], vase.pos[1], vase.pos[2] + 2], [0, 0, -1], 10)!;
+    expect(hit).not.toBeNull();
+    const r = sim.strike(hit.body, hit.point, [0, 0, -1], 26);
+    expect(r.fractured).toBeGreaterThanOrEqual(1);
+    sim.dispose();
+  });
 });

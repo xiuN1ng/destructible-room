@@ -192,6 +192,8 @@ function runConfig(name, cfg, N) {
   console.log(`  活动刚体 2s:${at(2)} 5s:${at(5)} 10s:${at(10)} 15s:${at(15)} 20s:${at(20)} | 静止于 ${restAt < 0 ? '未达成' : (restAt / 60).toFixed(2) + 's'}，全部休眠于 ${allAsleepAt < 0 ? '未达成' : (allAsleepAt / 60).toFixed(2) + 's'}`);
   console.log(`  最低顶点 y=${(minY * 1000).toFixed(2)}mm | 低于 -2mm: ${below2mm} 片, 低于 -10mm: ${below10mm} 片, 质心在地板下: ${comBelow}, 飞出房间: ${outside} | 末态最大速度 ${maxSpeed.toFixed(4)} m/s`);
   Jolt.destroy(outPos); Jolt.destroy(outRot); Jolt.destroy(v);
+  // 释放这一组配置的物理世界：否则十组配置的 WASM 堆会累积，跑完整套会爆内存
+  Jolt.destroy(jolt);
 }
 
 const N = Number(process.argv[2] || 2000);
