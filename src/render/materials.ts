@@ -146,10 +146,26 @@ function makeFabric(): THREE.Material {
   return m;
 }
 
+/** 塑料：米白外壳，断面更白更糙（键盘、显示器背壳、饮水机机身） */
+function makePlastic(): THREE.Material {
+  const p = attr('matPos');
+  const inner = attrF('inner');
+  const n = noise(p.mul(36.0));
+  const base = col(0xd3cdc1).mul(fl(1.0).add(n.mul(0.035)));
+  const cut = col(0xeceae3).mul(fl(1.0).add(noise(p.mul(280.0)).mul(0.06)));
+  const m = new THREE.MeshPhysicalNodeMaterial();
+  m.colorNode = mixN(base, cut, inner);
+  m.roughnessNode = mixN(fl(0.4), fl(0.86), inner);
+  m.clearcoatNode = inner.oneMinus().mul(0.28);
+  m.clearcoatRoughness = 0.28;
+  m.normalNode = bump(n.mul(0.00004));
+  return m;
+}
+
 export type UnitMaterialKey = MaterialId | 'bulb' | 'frosted';
 
 export function makeUnitMaterials(): Record<UnitMaterialKey, THREE.Material> {
-  return { wood: makeWood(), ceramic: makeCeramic(), glass: makeGlass(), metal: makeMetal(), fabric: makeFabric(), bulb: makeBulb(), frosted: makeFrosted() };
+  return { wood: makeWood(), ceramic: makeCeramic(), glass: makeGlass(), metal: makeMetal(), fabric: makeFabric(), plastic: makePlastic(), bulb: makeBulb(), frosted: makeFrosted() };
 }
 
 /** 房间壳体材质（带光照贴图）：木地板、墙面、天花板、窗洞侧壁 */

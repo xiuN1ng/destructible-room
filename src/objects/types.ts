@@ -3,7 +3,7 @@ import type { Manifold } from 'manifold-3d';
 import type { Affine, Vec3 } from '../core/math';
 import type { FractureRecipe } from '../fracture/core';
 
-export type MaterialId = 'wood' | 'ceramic' | 'glass' | 'metal' | 'fabric';
+export type MaterialId = 'wood' | 'ceramic' | 'glass' | 'metal' | 'fabric' | 'plastic';
 
 export interface MaterialProps {
   /** 密度 kg/m³ */
@@ -20,6 +20,7 @@ export const MATERIALS: Record<MaterialId, MaterialProps> = {
   glass: { density: 2500, friction: 0.4, restitution: 0.1, sharpAngle: 40 },
   metal: { density: 7800, friction: 0.45, restitution: 0.2, sharpAngle: 40 },
   fabric: { density: 160, friction: 0.8, restitution: 0.02, sharpAngle: 50 },
+  plastic: { density: 1080, friction: 0.42, restitution: 0.22, sharpAngle: 38 },
 };
 
 export interface PieceDef {

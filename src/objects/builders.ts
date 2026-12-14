@@ -6,16 +6,16 @@ import { MATERIALS, type JointDef, type MaterialId, type ObjectDef, type PieceDe
 import type { FractureRecipe } from '../fracture/core';
 
 /** 让物体空间的 axis 轴成为材质空间的 X（木纹方向），再平移 offset */
-function grainFrame(axis: 'x' | 'y' | 'z', offset: Vec3): Affine {
+export function grainFrame(axis: 'x' | 'y' | 'z', offset: Vec3): Affine {
   const rot = axis === 'x' ? affineFromBasis([1, 0, 0], [0, 1, 0], [0, 0, 1])
     : axis === 'y' ? affineFromBasis([0, 1, 0], [-1, 0, 0], [0, 0, 1])
       : affineFromBasis([0, 0, 1], [0, 1, 0], [-1, 0, 0]);
   return affineMul(affineTranslation(offset), rot);
 }
 
-const IDENTITY: Affine = affineFromBasis([1, 0, 0], [0, 1, 0], [0, 0, 1]);
+export const IDENTITY: Affine = affineFromBasis([1, 0, 0], [0, 1, 0], [0, 0, 1]);
 
-interface PieceOpts {
+export interface PieceOpts {
   toMaterial?: Affine;
   recipe?: FractureRecipe | null;
   breakImpulse: number;
@@ -23,7 +23,7 @@ interface PieceOpts {
   frosted?: boolean;
 }
 
-function piece(id: string, material: MaterialId, solid: Manifold, opts: PieceOpts): PieceDef {
+export function piece(id: string, material: MaterialId, solid: Manifold, opts: PieceOpts): PieceDef {
   const orig = solid.asOriginal();
   solid.delete();
   return {
@@ -38,7 +38,7 @@ function piece(id: string, material: MaterialId, solid: Manifold, opts: PieceOpt
 }
 
 /** 木头预碎：顺纹方向拉长（碎片沿木纹劈裂），但不过分细长 */
-const wood = (count: number): FractureRecipe => ({ count, anisotropy: [0.45, 1, 1] });
+export const wood = (count: number): FractureRecipe => ({ count, anisotropy: [0.45, 1, 1] });
 
 /** 餐桌：桌面 + 4 条腿 + 4 根望板 */
 export function buildTable(): ObjectDef {

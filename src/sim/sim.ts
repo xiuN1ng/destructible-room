@@ -35,13 +35,29 @@ export const SIM = {
   maxSleepCorrections: 3,
 };
 
+export type SimEventType = 'fracture' | 'slice' | 'joint' | 'hit' | 'impact';
+
 export interface SimEvent {
-  type: 'fracture' | 'slice' | 'joint';
+  type: SimEventType;
   objectId: string;
   material: MaterialId;
   position: Vec3;
   impulse: number;
   units: number;
+  /** 主目标单元（hit 事件） */
+  unitId?: number;
+}
+
+/** 一次挥击砸在刚体上的结果 */
+export interface StrikeResult {
+  /** 命中的单元 */
+  unitId: number;
+  /** 直接碎裂的零件数 */
+  fractured: number;
+  /** 断掉的关节数 */
+  joints: number;
+  /** 进入了运行时切割排队的块数 */
+  slicing: number;
 }
 
 export interface JointState { def: JointDef; unitA: Unit; unitB: Unit; broken: boolean }
@@ -89,6 +105,8 @@ export interface SimBody {
   hi: Vec3;
   /** 睡着时已经被推回过几次 */
   sleepCorrections: number;
+  /** 上一次发出撞击声事件的模拟时刻（限流用） */
+  soundAt: number;
 }
 
 export interface DestructibleObject {
@@ -166,7 +184,16 @@ export class Sim {
       b.angVel = [this.tW[0], this.tW[1], this.tW[2]];
       const dvLen = len(dv);
       const impulse = b.mass * dvLen;
-      if (dvLen > SIM.minDeltaV && impulse > SIM.minImpact) this.onImpact(b, dv, dw, impulse);
+      let broke = false;
+      if (dvLen > SIM.minDeltaV && impulse > SIM.minImpact) broke = this.onImpact(b, dv, dw, impulse);
+      // 没砸坏东西的磕碰、以及轻碎片落地：发出撞击事件（每个刚体限流），给声音与反馈用
+      if (!broke && dvLen > 0.45 && this.time - b.soundAt > 0.1) {
+        const u = b.units[0];
+        if (u) {
+          b.soundAt = this.time;
+          this.events.push({ type: 'impact', objectId: b.object.def.id, material: u.data.material, position: [b.pos[0], b.pos[1], b.pos[2]], impulse, units: 1 });
+        }
+      }
     }
     for (const b of this.bodies.values()) {
       world.readTransform(b.id, b.pos, b.rot);
@@ -329,7 +356,7 @@ export class Sim {
       id, index, object: obj, units, mass, radius, pos, rot: [frame.rot[0], frame.rot[1], frame.rot[2], frame.rot[3]],
       linVel: [linVel[0], linVel[1], linVel[2]], angVel: [angVel[0], angVel[1], angVel[2]],
       prevVel: [0, 0, 0], prevAng: [0, 0, 0], hasPrev: false, active: true, grabbed: false, graceUntil: this.time + SIM.graceTime,
-      lo: [0, 0, 0], hi: [0, 0, 0], sleepCorrections: 0,
+      lo: [0, 0, 0], hi: [0, 0, 0], sleepCorrections: 0, soundAt: -1,
     };
     for (const u of units) u.body = body;
     this.bodies.set(index, body);
@@ -431,9 +458,59 @@ export class Sim {
     return best;
   }
 
-  private onImpact(body: SimBody, dv: Vec3, dw: Vec3, impulse: number): void {
+  private onImpact(body: SimBody, dv: Vec3, dw: Vec3, impulse: number): boolean {
     this.stats.impacts++;
     const point = this.contactPoint(body, dv, dw);
+    const r = this.damage(body, point, impulse);
+    return r.fractured > 0 || r.joints > 0 || r.slicing > 0;
+  }
+
+  /**
+   * 道具挥击：在撞击点施加冲量（线速度 + 角速度），再做破坏判定。
+   * 与物理碰撞不同，这里知道确切的撞击点，断面就切在道具真正砸到的地方。
+   */
+  strike(body: SimBody, point: Vec3, dir: Vec3, impulse: number): StrikeResult {
+    const d = norm(dir);
+    const v0: Vec3 = [0, 0, 0], w0: Vec3 = [0, 0, 0];
+    this.world.readVelocity(body.id, v0, w0);
+    const jx = d[0] * impulse, jy = d[1] * impulse, jz = d[2] * impulse;
+    const inv = 1 / Math.max(body.mass, 1e-4);
+    const v: Vec3 = [v0[0] + jx * inv, v0[1] + jy * inv, v0[2] + jz * inv];
+    // 角冲量 r × J / I（转动惯量用 0.4·m·r² 的球近似，与 contactPoint 一致）
+    const rx = point[0] - body.pos[0], ry = point[1] - body.pos[1], rz = point[2] - body.pos[2];
+    const I = Math.max(0.4 * body.mass * body.radius * body.radius, 1e-5);
+    const w: Vec3 = [
+      w0[0] + (ry * jz - rz * jy) / I,
+      w0[1] + (rz * jx - rx * jz) / I,
+      w0[2] + (rx * jy - ry * jx) / I,
+    ];
+    // 限速（与刚体的最大线速度 20 m/s 留一点余量）
+    const sp = len(v);
+    if (sp > 18) { const k = 18 / sp; v[0] *= k; v[1] *= k; v[2] *= k; }
+    this.world.setVelocity(body.id, v, w);
+    // 本步的“前速度”同步成受击后的速度：碎片带着受击后的速度飞出去，下一步也不会被当成一次新的碰撞
+    body.linVel = [v[0], v[1], v[2]];
+    body.angVel = [w[0], w[1], w[2]];
+    body.prevVel = [v[0], v[1], v[2]];
+    body.prevAng = [w[0], w[1], w[2]];
+    body.hasPrev = false;
+    body.active = true;
+    const target = this.nearestUnit(body, point);
+    this.events.push({ type: 'hit', objectId: body.object.def.id, material: target.data.material, position: [point[0], point[1], point[2]], impulse, units: 1, unitId: target.id });
+    const r = this.damage(body, point, impulse);
+    return { unitId: target.id, ...r };
+  }
+
+  /** 清空所有可破坏物体（重开一局用：房间与物理世界保留） */
+  clearObjects(): void {
+    for (const b of [...this.bodies.values()]) this.removeBody(b);
+    for (const u of [...this.units.values()]) this.killUnit(u);
+    this.objects.length = 0;
+    this.events.length = 0;
+  }
+
+  /** 在指定点做一次冲量为 impulse 的破坏判定（物理碰撞与道具挥击共用） */
+  private damage(body: SimBody, point: Vec3, impulse: number): { fractured: number; joints: number; slicing: number } {
     const target = this.nearestUnit(body, point);
     const toFracture: Unit[] = [], toSlice: Unit[] = [], joints: JointState[] = [];
     for (const u of body.units) {
@@ -445,11 +522,14 @@ export class Sim {
       }
       for (const j of u.joints) if (!j.broken && I > j.def.breakImpulse) joints.push(j);
     }
-    for (const j of new Set(joints)) this.breakJoint(j, point, impulse);
+    const uniqueJoints = new Set(joints);
+    for (const j of uniqueJoints) this.breakJoint(j, point, impulse);
     // 预碎：整件换成预碎块；撞击点附近的预碎块随后再实时切开
     const candidates = toSlice.slice();
+    let fractured = 0;
     for (const u of toFracture) {
       if (!u.alive || !u.body) continue;
+      fractured++;
       for (const nu of this.fractureUnit(u, point, impulse)) candidates.push(nu);
     }
     // 运行时切割：只切撞击点附近（15 cm 内）的块，按距离排序取前几个
@@ -458,7 +538,11 @@ export class Sim {
       .map((u) => ({ u, d: this.distanceToPoint(u, point) - u.data.radius }))
       .filter((c) => c.d < SIM.sliceRadius)
       .sort((a, b) => a.d - b.d);
-    for (const { u } of near.slice(0, SIM.maxSlicesPerImpact)) if (u.alive && u.body && this.canSlice()) this.requestSlice(u, point);
+    let slicing = 0;
+    for (const { u } of near.slice(0, SIM.maxSlicesPerImpact)) {
+      if (u.alive && u.body && this.canSlice()) { this.requestSlice(u, point); slicing++; }
+    }
+    return { fractured, joints: uniqueJoints.size, slicing };
   }
 
   /** 单元质心到某世界坐标点的距离 */

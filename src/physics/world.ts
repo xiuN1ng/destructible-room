@@ -210,6 +210,12 @@ export class PhysicsWorld {
     this.tV.Set(v[0], v[1], v[2]);
     this.tW.Set(w[0], w[1], w[2]);
     this.bi.SetLinearAndAngularVelocity(id, this.tV, this.tW);
+    this.bi.ActivateBody(id);
+  }
+
+  /** 唤醒刚体（受击时用：睡眠中的刚体设了速度也要显式唤醒） */
+  activateBody(id: JoltBodyID): void {
+    this.bi.ActivateBody(id);
   }
 
   /** 把刚体平移 delta 并唤醒（把陷进房间内壁的刚体推回室内） */

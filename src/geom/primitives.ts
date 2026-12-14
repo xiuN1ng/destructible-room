@@ -25,9 +25,12 @@ export function lathe(profile: [number, number][], segments = 48): Manifold {
   return out;
 }
 
-/** 圆柱/圆台，中心在原点，轴为 Y */
+/** 圆柱/圆台，中心在原点，轴为 Y（manifold 的 cylinder 轴是 Z，这里转过来） */
 export function cylinder(radiusLow: number, radiusHigh: number, height: number, segments = 32): Manifold {
-  return kernel().Manifold.cylinder(height, radiusLow, radiusHigh, segments, true);
+  const z = kernel().Manifold.cylinder(height, radiusLow, radiusHigh, segments, true);
+  const out = z.rotate([-90, 0, 0]);
+  z.delete();
+  return out;
 }
 
 export function sphere(radius: number, segments = 24): Manifold {
@@ -36,6 +39,13 @@ export function sphere(radius: number, segments = 24): Manifold {
 
 export function transform(m: Manifold, a: Affine): Manifold {
   const out = m.transform(affineToMat4(a) as never);
+  if (out !== m) m.delete();
+  return out;
+}
+
+/** 绕 X/Y/Z 轴旋转（角度制，与 manifold 的 rotate 一致） */
+export function rotate(m: Manifold, deg: Vec3): Manifold {
+  const out = m.rotate(deg);
   if (out !== m) m.delete();
   return out;
 }
