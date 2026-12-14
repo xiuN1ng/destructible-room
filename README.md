@@ -5,9 +5,11 @@
 
 ## 在线演示
 
-https://xiuN1ng.github.io/destructible-room/
+https://8yor9reqnlike.space.mcode.cn
 
-由 GitHub Actions 构建并部署到 GitHub Pages（`.github/workflows/deploy-pages.yml`）：每次推送 `main` 分支都会重新构建 `dist` 并发布。
+构建产物（`dist`，含光照贴图与 wasm）已发布到 MiniMax 公开静态托管，桌面与手机浏览器直接打开即可玩。
+
+GitHub Pages 版：仓库里已有 `.github/workflows/deploy-pages.yml`（本地文件，需要你在 GitHub 网页新建一次——当前连接器无权写 `.github/workflows/*`），并在 Settings → Pages 选 GitHub Actions 后，推 `main` 会自动构建并发布到 https://xiuN1ng.github.io/destructible-room/ 。
 
 ## 怎么玩
 
