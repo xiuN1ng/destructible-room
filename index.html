@@ -1,23 +1,109 @@
 <!doctype html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>可破坏的房间</title>
-<style>
-  html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-  #view { display: block; width: 100vw; height: 100vh; touch-action: none; }
-  #hud { position: fixed; left: 12px; top: 10px; padding: 6px 10px; border-radius: 6px; background: rgba(12, 14, 18, 0.55); color: #e8e6e1; font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
-  #hint { position: fixed; left: 12px; bottom: 10px; padding: 6px 10px; border-radius: 6px; background: rgba(12, 14, 18, 0.45); color: #d8d5ce; font-size: 12px; pointer-events: none; }
-  #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #0b0c0e; color: #e8e6e1; font-size: 15px; letter-spacing: 0.04em; }
-  #loading.done { display: none; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14110d">
+<meta name="description" content="今日宜拆家：每日一间主题屋的第一人称发泄游戏。样板间、加班办公室、放学后的教室，砸就完了。">
+<title>今日宜拆家 · 每日发泄屋</title>
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="hud"></div>
-<div id="hint">按住物体拖动，松手甩出去 · 拖空白处旋转视角 · 滚轮缩放</div>
-<div id="loading"><span id="status">加载中…</span></div>
+
+<div id="ui">
+  <!-- 游戏内 HUD -->
+  <div id="hud" class="hidden">
+    <div class="hud-tl panel">
+      <div class="theme-line"><span id="hud-date"></span><span class="dot">·</span><span id="hud-theme"></span></div>
+      <div class="dmg-row">
+        <span class="dmg-label">破坏度</span>
+        <div class="dmg-bar"><i id="dmg-fill"></i></div>
+        <span id="dmg-num" class="num">0%</span>
+      </div>
+    </div>
+    <div class="hud-tr">
+      <div class="score-box panel"><span class="score-label">破坏值</span><b id="score" class="num">0</b></div>
+      <div id="combo" class="combo hidden"><b id="combo-x">×2</b><span>连击</span><i id="combo-bar"></i></div>
+    </div>
+    <aside id="checklist" class="panel">
+      <h3>今日清单 <em id="list-count" class="num">0/0</em></h3>
+      <ul id="list"></ul>
+    </aside>
+    <div id="toolbar"></div>
+    <div id="crosshair"><i></i></div>
+    <div id="toasts"></div>
+    <div class="hud-buttons">
+      <button id="btn-reset" class="icon-btn" type="button" title="重开 (R)">重开</button>
+      <button id="btn-mute" class="icon-btn" type="button" title="声音 (M)">声音</button>
+    </div>
+    <!-- 触屏操作 -->
+    <div id="joy"><i class="joy-base"></i><i class="joy-knob"></i></div>
+    <button id="btn-smash" class="touch-only" type="button">砸</button>
+    <button id="btn-next" class="touch-only" type="button">换</button>
+  </div>
+
+  <!-- 开始页 -->
+  <div id="start" class="overlay hidden">
+    <div class="start-inner">
+      <div class="eyebrow">每日发泄屋 · 第一人称</div>
+      <h1 class="logo">今日宜<span class="accent">拆家</span></h1>
+      <div class="start-meta"><span id="start-date"></span><span class="sep">/</span><span>今日主题</span></div>
+      <div class="theme-card panel">
+        <h2 id="start-theme"></h2>
+        <p id="start-blurb"></p>
+        <div id="start-list" class="chips"></div>
+      </div>
+      <div class="start-tools">
+        <span class="lbl">道具</span>
+        <div id="start-tool-chips" class="chips"></div>
+      </div>
+      <button id="btn-start" class="cta" type="button">进入房间</button>
+      <div id="start-hint" class="hint"></div>
+      <div class="start-foot">
+        <span>累计破坏值 <b id="start-lifetime" class="num">0</b></span>
+        <span id="start-nextunlock"></span>
+        <span id="start-nexttheme"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 指针锁定丢失时的暂停页 -->
+  <div id="resume" class="overlay hidden">
+    <div class="resume-card panel">
+      <h2>已暂停</h2>
+      <p>鼠标已经释放。点一下回到房间继续砸。</p>
+      <button id="btn-resume" class="cta small" type="button">点击继续</button>
+    </div>
+  </div>
+
+  <!-- 清空清单 -->
+  <div id="complete" class="overlay hidden">
+    <div class="complete-card panel">
+      <div class="eyebrow">今日清单已清空</div>
+      <h2>拆完了，舒服了。</h2>
+      <p id="complete-sub"></p>
+      <div class="stats">
+        <div><span>用时</span><b id="c-time" class="num">0:00</b></div>
+        <div><span>本局破坏值</span><b id="c-score" class="num">0</b></div>
+        <div><span>最高连击</span><b id="c-combo" class="num">0</b></div>
+        <div><span>累计破坏值</span><b id="c-lifetime" class="num">0</b></div>
+      </div>
+      <div class="complete-actions">
+        <button id="btn-again" class="cta" type="button">再拆一遍</button>
+      </div>
+      <div class="complete-next">明日预告：<b id="next-theme-name"></b> · 每天 0 点换一间主题屋</div>
+    </div>
+  </div>
+</div>
+
+<div id="loading">
+  <div class="ld-inner">
+    <div class="ld-title">今日宜<span class="accent">拆家</span></div>
+    <div class="ld-status" id="status">加载中…</div>
+    <div class="ld-bar"><i id="ld-fill"></i></div>
+  </div>
+</div>
+
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
