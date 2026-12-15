@@ -5,11 +5,13 @@
 
 ## 在线演示
 
-https://poxyq6x3i2ah3.space.mcode.cn
+固定入口：https://xiuN1ng.github.io/destructible-room/ —— GitHub Pages 上只放一个几 KB 的跳转页（`docs/index.html`），自动跳到最新部署版。`website_deploy` 每次发新域名、不能更新旧域名；而 GitHub 连接器单次请求体上限约 1 MB（`connector_payload_too_large`），10 MB 的游戏本体推不上 GitHub，所以固定地址用跳转入口实现。开启一次：仓库 Settings → Pages → Source 选 **Deploy from a branch** → 分支 `main`、目录 `/docs` → 保存。之后发新版只更新 `docs/index.html`。
+
+最新版直达：https://poxyq6x3i2ah3.space.mcode.cn
 
 线上部署的是**单文件版**（`dist-single/index.html`，见下文「单文件部署版」）：CSS、JS、wasm、光照贴图、破碎 Worker 全部内联，不发任何外部资源请求。手机浏览器直接打开，或在 App 内预览（把 HTML 文本注入没有地址基准的文档）都能正常加载。旧链接 `8yor9reqnlike` / `xe0b60cezoyww` 是早先的多文件版，只适合浏览器直接打开。
 
-GitHub Pages 版：仓库里已有 `.github/workflows/deploy-pages.yml`（本地文件，需要你在 GitHub 网页新建一次——当前连接器无权写 `.github/workflows/*`），并在 Settings → Pages 选 GitHub Actions 后，推 `main` 会自动构建并发布到 https://xiuN1ng.github.io/destructible-room/ 。
+发新版后更新固定入口：`node tools/build-pages.mjs https://<新域名>/` 重新生成 `docs/index.html`，再推 `main`。
 
 ## 怎么玩
 
