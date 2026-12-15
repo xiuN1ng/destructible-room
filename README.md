@@ -5,9 +5,9 @@
 
 ## 在线演示
 
-https://8yor9reqnlike.space.mcode.cn
+https://vuthtmwo3vi4i.space.mcode.cn
 
-构建产物（`dist`，含光照贴图与 wasm）已发布到 MiniMax 公开静态托管，桌面与手机浏览器直接打开即可玩。
+线上部署的是**单文件版**（`dist-single/index.html`，见下文「单文件部署版」）：CSS、JS、wasm、光照贴图、破碎 Worker 全部内联，不发任何外部资源请求。手机浏览器直接打开，或在 App 内预览（把 HTML 文本注入没有地址基准的文档）都能正常加载。旧链接 `8yor9reqnlike` / `xe0b60cezoyww` 是早先的多文件版，只适合浏览器直接打开。
 
 GitHub Pages 版：仓库里已有 `.github/workflows/deploy-pages.yml`（本地文件，需要你在 GitHub 网页新建一次——当前连接器无权写 `.github/workflows/*`），并在 Settings → Pages 选 GitHub Actions 后，推 `main` 会自动构建并发布到 https://xiuN1ng.github.io/destructible-room/ 。
 
@@ -49,6 +49,18 @@ npm run build && npm run preview     # 生产构建，http://127.0.0.1:4173
 需要支持 WebGPU 的浏览器（新版 Chrome / Edge / Safari）。没有 WebGPU 时 three.js 会自动回退到 WebGL2。
 
 光照贴图在仓库里是 base64 文本分片（`bake/lightmap.bin.gz.b64.part00` 起），`npm run dev` 和 `npm run build` 会先把它们拼起来还原成 `public/lightmap.bin.gz`。
+
+### 单文件部署版
+
+```
+npm run build:single                 # 先 build，再把 dist 打成一个自包含 HTML → dist-single/index.html
+```
+
+`dist-single/index.html`（约 10 MB）**不发任何资源请求**：CSS 与 JS 内联；manifold 的 wasm 与烘焙光照贴图转成 `data:` URL；破碎 Worker 的源码内联、用 Blob URL 启动（`src/core/assets.ts` 读构建脚本注入的 `globalThis.__ASSET_DATA__`，Worker 见 `src/sim/slicer.ts`）。
+
+这么做是因为有些 App 内预览会把 HTML 文本直接塞进一个**没有地址基准**的文档（`srcdoc` / `loadHTMLString` / `setContent`），这时 `./assets/...` 这类相对路径全都解析不到，页面只剩没样式的原始 HTML（样式表、JS、wasm 全部 404）。单文件版在“直接 http 打开 / `file://` 打开 / HTML 文本注入”三种场景下都能正常启动；`file://` 下浏览器不允许从 `blob:` 起模块 Worker，会自动退化为同线程切割（功能正常，仅本地双击打开时如此）。
+
+`python3 tools/single-file-check.py dist-single A,B,C` 就是这三种场景的回归检查（就绪、样式生效、零外部资源请求、Worker 未退化）。
 
 ### 调试参数
 
@@ -100,6 +112,9 @@ python3 tools/acceptance.py "http://127.0.0.1:4173/?headless=1&w=1280" shots   #
 python3 tools/shoot.py "http://127.0.0.1:4173/?headless=1&w=1280" shots/room materials
 python3 tools/smoke.py "http://127.0.0.1:4173/"        # 第一人称 + 触屏冒烟（13 项）
 python3 tools/ui-shot.py "http://127.0.0.1:4173/" shots # 桌面 / 手机横竖屏界面截图
+
+npm run build:single                                   # 单文件部署版 → dist-single/index.html
+python3 tools/single-file-check.py dist-single A,B,C   # 单文件版：http / file:// / HTML 文本注入 三场景
 ```
 
 `acceptance.py` 检查的 5 条原有标准不变：房间不可破坏（网格指纹与刚体变换）、每件物品可破坏且体积守恒（误差 < 2%、非灯物品无完整零件残留）、运行时切割断面离撞击点 < 15 cm、五类材质都有破坏、物理稳定（无碎片穿透地面、静止后 ≤ 2 s 全部休眠）。

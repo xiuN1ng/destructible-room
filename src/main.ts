@@ -23,6 +23,7 @@ import { Weapons } from './interaction/weapons';
 import { GameUI, type HudState } from './ui/gameui';
 import { objectBlockers } from './game/footprint';
 import { acceptanceReport, runAbuse } from './debug/acceptance';
+import { assetUrl } from './core/assets';
 import type { Vec3 } from './core/math';
 
 const params = new URLSearchParams(location.search);
@@ -58,12 +59,13 @@ async function boot(): Promise<void> {
   const view = await View.create(canvas, width, height);
 
   ui.setLoading('初始化几何内核与物理引擎…', 16);
-  await initKernel(() => wasmUrl);
+  const wasm = assetUrl('wasm', wasmUrl);
+  await initKernel(() => wasm);
   const world = await PhysicsWorld.create();
   for (const c of roomColliders()) world.addStaticBox(c.center, c.half);
   let slicer: Slicer;
   try {
-    slicer = await WorkerSlicer.create(wasmUrl);
+    slicer = await WorkerSlicer.create(wasm);
   } catch (err) {
     console.warn('破碎 Worker 不可用，改为主线程切割', err);
     slicer = new DirectSlicer();
@@ -71,7 +73,7 @@ async function boot(): Promise<void> {
   const sim = new Sim(world, slicer);
 
   ui.setLoading('加载烘焙光照…', 22);
-  const lightMap = await loadLightmap('./lightmap.bin.gz');
+  const lightMap = await loadLightmap(assetUrl('lightmap', import.meta.env.BASE_URL + 'lightmap.bin.gz'));
   const room = buildRoomView(lightMap);
   view.scene.add(room.group);
 

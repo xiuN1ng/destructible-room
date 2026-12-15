@@ -1,6 +1,7 @@
 // 破碎任务的执行者：浏览器里走 Worker，Node 测试里直接同步执行
 import { prefracture, slice, type FractureRecipe, type Plane } from '../fracture/core';
 import type { RawSolid } from '../geom/mesh';
+import { assetText } from '../core/assets';
 
 export interface Slicer {
   prefracture(raw: RawSolid, recipe: FractureRecipe, seed: number): Promise<RawSolid[]>;
@@ -36,16 +37,45 @@ export class WorkerSlicer implements Slicer {
   }
 
   static async create(wasmUrl: string): Promise<WorkerSlicer> {
-    const worker = new Worker(new URL('../fracture/worker.ts', import.meta.url), { type: 'module' });
+    // 单文件部署时 Worker 源码内嵌在页面里，用 Blob 起；否则按打包后的文件地址起
+    // （两条分支分开写：Vite 只会静态识别 new Worker(new URL('...'), …) 这种形状并打出 worker 文件）
+    const inlined = assetText('worker');
+    let blobUrl: string | null = null;
+    let worker: Worker;
+    if (inlined) {
+      blobUrl = URL.createObjectURL(new Blob([inlined], { type: 'text/javascript' }));
+      worker = new Worker(blobUrl, { type: 'module' });
+    } else {
+      worker = new Worker(new URL('../fracture/worker.ts', import.meta.url), { type: 'module' });
+    }
     const slicer = new WorkerSlicer(worker);
-    await new Promise<void>((resolve, reject) => {
-      const onMsg = (e: MessageEvent) => {
-        if (e.data?.type === 'ready') { worker.removeEventListener('message', onMsg); resolve(); }
-        else if (e.data?.type === 'init-error') { worker.removeEventListener('message', onMsg); reject(new Error(e.data.error)); }
-      };
-      worker.addEventListener('message', onMsg);
-      worker.postMessage({ type: 'init', wasmUrl });
-    });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let settled = false;
+        const finish = (err?: Error): void => {
+          if (settled) return;
+          settled = true;
+          worker.removeEventListener('message', onMsg);
+          worker.removeEventListener('error', onErr);
+          clearTimeout(timer);
+          if (err) reject(err); else resolve();
+        };
+        const onMsg = (e: MessageEvent): void => {
+          if (e.data?.type === 'ready') finish();
+          else if (e.data?.type === 'init-error') finish(new Error(String(e.data.error)));
+        };
+        const onErr = (): void => finish(new Error('破碎 Worker 加载失败'));
+        const timer = setTimeout(() => finish(new Error('破碎 Worker 初始化超时')), 15000);
+        worker.addEventListener('message', onMsg);
+        worker.addEventListener('error', onErr);
+        worker.postMessage({ type: 'init', wasmUrl });
+      });
+    } catch (err) {
+      worker.terminate();
+      throw err;
+    } finally {
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    }
     return slicer;
   }
 

@@ -8,6 +8,7 @@
     "dev": "vite",
     "prebuild": "node tools/decode-assets.mjs",
     "build": "tsc --noEmit && vite build",
+    "build:single": "npm run build && node tools/build-single.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
