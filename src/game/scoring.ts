@@ -47,6 +47,32 @@ export function objectDamage(obj: DestructibleObject): number {
 
 export const COMPLETE_EPS = 0.005;
 
+/** 还剩几块「完整可碎零件」（depth 0 且有破碎配方；金属这类不碎的零件不计入） */
+export function intactPieceCount(obj: DestructibleObject): number {
+  let n = 0;
+  for (const u of obj.units) if (u.data.depth === 0 && u.piece.def.recipe) n++;
+  return n;
+}
+
+/** 结构是否已经散架：有零件之间的关节，而且全部断了 */
+export function isDismantled(obj: DestructibleObject): boolean {
+  return obj.joints.length > 0 && obj.joints.every((j) => j.broken);
+}
+
+/**
+ * 物品是否算「砸碎」：
+ *  - 可碎零件全碎了（体积误差 ≤ COMPLETE_EPS）；或
+ *  - 只剩最后一块完整零件、且结构已经散架（关节全断）。
+ * 第二种是针对「家具被砸塌」的情况：大锤的溅射（冲量 62×0.45）把桌椅其余零件全打碎、关节全打断，
+ * 只留桌面板 / 椅座面（breakImpulse 16 / 10，比其余零件分到的 9.8 高）完整掉在地上。
+ * 这时若还要求把那一块板也砸碎，玩家得在几百片碎块里找它，今日清单基本清不掉。
+ * 单件物品（杯、瓶、盘）没有关节，仍然必须真正打碎。
+ */
+export function objectDestroyed(obj: DestructibleObject): boolean {
+  if (objectDamage(obj) >= 1 - COMPLETE_EPS) return true;
+  return intactPieceCount(obj) <= 1 && isDismantled(obj);
+}
+
 /** 整间屋子的破坏度 0..1（按可碎体积加权） */
 export function roomDamage(sim: Sim): number {
   let total = 0, intact = 0;

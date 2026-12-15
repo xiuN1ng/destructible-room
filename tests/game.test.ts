@@ -4,13 +4,13 @@ import { PhysicsWorld } from '../src/physics/world';
 import { Sim } from '../src/sim/sim';
 import { DirectSlicer } from '../src/sim/slicer';
 import { prepareObject, type PreparedObject } from '../src/sim/prepare';
-import { BUILDERS } from '../src/objects/builders';
+import { ALL_BUILDERS } from '../src/objects/catalog';
 import { roomColliders } from '../src/room/room';
 import { THEMES } from '../src/game/themes';
 import { AudioEngine } from '../src/audio/audio';
 import { Game } from '../src/game/game';
 import { TOOLS, nextUnlock } from '../src/game/tools';
-import { objectDamage } from '../src/game/scoring';
+import { objectDamage, objectDestroyed, isDismantled, intactPieceCount } from '../src/game/scoring';
 import type { Vec3 } from '../src/core/math';
 
 beforeAll(async () => { await initKernel(); });
@@ -20,7 +20,7 @@ const cache = new Map<string, PreparedObject>();
 
 async function prep(id: string): Promise<PreparedObject> {
   let p = cache.get(id);
-  if (!p) { p = await prepareObject(BUILDERS[id](), slicer, 7); cache.set(id, p); }
+  if (!p) { p = await prepareObject(ALL_BUILDERS[id](), slicer, 7); cache.set(id, p); }
   return p;
 }
 
@@ -162,4 +162,50 @@ describe('游戏状态机', () => {
     expect(game.unlocked('sledge')).toBe(false);
     sim.dispose();
   }, 120000);
+
+  it('桌椅被溅射打散架、只剩一块大件完整时也算砸碎；光断关节没碎够不算', async () => {
+    const { sim, game } = await makeGame('classroom');
+    game.begin();
+    await settle(sim, 60);
+    const desks = sim.objects.filter((o) => o.def.id === 'desk');
+    const chairs = sim.objects.filter((o) => o.def.id === 'chair');
+    const desk = desks[0], chair = chairs[0], chair2 = chairs[1];
+    expect(objectDestroyed(desk)).toBe(false);
+    const strikeAt = (o: typeof desk, pieceId: string, impulse: number): void => {
+      const p: Vec3 = [0, 0, 0];
+      const q: [number, number, number, number] = [0, 0, 0, 1];
+      for (const u of o.units) {
+        if (u.piece.def.id !== pieceId || !u.body) continue;
+        sim.unitTransform(u, p, q);
+        sim.strike(u.body, [p[0], p[1], p[2]], [0, -1, 0], impulse);
+        return;
+      }
+      throw new Error('没找到零件 ' + pieceId);
+    };
+
+    // 大锤的溅射冲量 = 62 × 0.45 = 27.9：打中桌腿 → 腿和桌斗碎、关节全断，
+    // 只有桌面板（breakImpulse 16）扛过了其余零件分到的 27.9 × 0.35 ≈ 9.8
+    strikeAt(desk, 'leg0', 62 * 0.45);
+    game.consumeEvents(sim.events); sim.events = [];
+    expect(intactPieceCount(desk)).toBe(1);
+    expect(isDismantled(desk)).toBe(true);
+    expect(objectDamage(desk)).toBeLessThan(0.75);
+    expect(objectDestroyed(desk)).toBe(true);
+    expect(game.checklistView().find((c) => c.objectId === 'desk')!.done).toBe(1);
+
+    // 同一发溅射打到椅子上（横档）：座面（breakImpulse 10）同样过不了线 → 也算砸碎
+    strikeAt(chair, 'slat0', 62 * 0.45);
+    game.consumeEvents(sim.events); sim.events = [];
+    expect(intactPieceCount(chair)).toBe(1);
+    expect(objectDestroyed(chair)).toBe(true);
+    expect(game.checklistView().find((c) => c.objectId === 'chair')!.done).toBe(1);
+
+    // 铁锤的溅射（26 × 0.45 = 11.7）只碎了一块、关节也没全断：不能算砸碎
+    strikeAt(chair2, 'slat0', 26 * 0.45);
+    game.consumeEvents(sim.events); sim.events = [];
+    expect(isDismantled(chair2)).toBe(false);
+    expect(objectDestroyed(chair2)).toBe(false);
+    expect(game.checklistView().find((c) => c.objectId === 'chair')!.done).toBe(1);
+    sim.dispose();
+  }, 240000);
 });

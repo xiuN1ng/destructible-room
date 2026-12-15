@@ -3,7 +3,7 @@ import type { Sim, SimEvent } from '../sim/sim';
 import type { PreparedObject } from '../sim/prepare';
 import type { AudioEngine } from '../audio/audio';
 import { TOOLS, toolById, nextUnlock, type ToolDef, type ToolId } from './tools';
-import { eventScore, comboMultiplier, COMBO_WINDOW, objectDamage, roomDamage, isBreakEvent, COMPLETE_EPS } from './scoring';
+import { eventScore, comboMultiplier, COMBO_WINDOW, objectDamage, objectDestroyed, roomDamage, isBreakEvent } from './scoring';
 import { checklistOf, getTheme, type ThemeDef, type ChecklistEntry } from './themes';
 import { loadProfile, saveProfile, type Profile } from './profile';
 
@@ -76,7 +76,7 @@ export class Game {
     }
     this.listDefs = checklistOf(this.theme);
     this.objDamage = this.sim.objects.map((o) => objectDamage(o));
-    this.objDone = this.objDamage.map((d) => d >= 1 - COMPLETE_EPS);
+    this.objDone = this.sim.objects.map((o) => objectDestroyed(o));
     this.checklistDone = {};
     for (const e of this.listDefs) this.checklistDone[e.objectId] = 0;
     for (let i = 0; i < this.sim.objects.length; i++) {
@@ -193,9 +193,8 @@ export class Game {
     for (const i of indices) {
       const o = this.sim.objects[i];
       if (!o) continue;
-      const d = objectDamage(o);
-      this.objDamage[i] = d;
-      if (!this.objDone[i] && d >= 1 - COMPLETE_EPS) {
+      this.objDamage[i] = objectDamage(o);
+      if (!this.objDone[i] && objectDestroyed(o)) {
         this.objDone[i] = true;
         newlyDone = true;
         const label = this.listDefs.find((e) => e.objectId === o.def.id)?.label ?? o.def.name;
